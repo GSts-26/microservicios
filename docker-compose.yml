@@ -1,0 +1,55 @@
+services:
+  db-mysql:
+    image: mysql:8.0-debian
+    container_name: db-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: "123456"
+      MYSQL_DATABASE: merkagro_db
+    volumes:
+      - db-data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - merkagro-net
+
+  app:
+    build: 
+      context: ./ms_merkagro 
+      dockerfile: Dockerfile
+    container_name: springboot-app
+    depends_on:
+      db-mysql:
+        condition: service_healthy
+    environment:
+      - DB_URL=jdbc:mysql://db-mysql:3306/merkagro_db?createDatabaseIfNotExist=true
+      - DB_USERNAME=root
+      - DB_PASSWORD=123456
+    ports:
+      - "8080:8080"
+    networks:
+      - merkagro-net
+
+  fastapi:
+    build: 
+      context: ./py_merkagro  
+      dockerfile: Dockerfile
+    container_name: fastapi-app
+    depends_on:
+      - app
+    environment:
+      JAVA_API_URL: "http://springboot-app:8080/api/v1"
+    ports:
+      - "8000:8000"
+    networks:
+      - merkagro-net
+
+networks:
+  merkagro-net:
+    driver: bridge
+volumes:
+  db-data:
